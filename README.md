@@ -1,4 +1,4 @@
-# Awra9i
+# أوراقي – Awraqi
 
 Petite application web pour suivre les dates d'expiration des papiers de la famille : titres de séjour, passeports, CNI, permis, etc.
 
@@ -32,5 +32,5 @@ L'app est publiée avec GitHub Pages depuis la branche `main`, à la racine.
 
 ## Prochaines étapes
 
-- v1.1 : PWA (manifest + service worker, installation sur l'écran d'accueil, mode hors ligne).
+- ✅ PWA : installable sur l'écran d'accueil, fonctionne hors ligne.
 - v2 : synchronisation entre membres de la famille et vraies notifications push.

@@ -295,8 +295,8 @@ $('#btn-ics').addEventListener('click', () => {
     // Jour d'expiration, avec rappels 1 mois et 1 semaine avant.
     events.push(icsEvent(`${d.id}-expiry`, exp, `⛔ Expiration : ${docTitle(d)}`, desc, ['-P29DT15H', '-P6DT15H']));
   }
-  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Awra9i//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...events, 'END:VCALENDAR'].join('\r\n');
-  download(`awra9i-rappels-${icsDate(t)}.ics`, ics, 'text/calendar;charset=utf-8');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Awraqi//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...events, 'END:VCALENDAR'].join('\r\n');
+  download(`awraqi-rappels-${icsDate(t)}.ics`, ics, 'text/calendar;charset=utf-8');
 });
 
 /* ---------- Sauvegarde / restauration ---------- */
@@ -313,7 +313,7 @@ function download(name, content, mime) {
 
 $('#btn-export').addEventListener('click', () => {
   const payload = { app: 'awra9i', version: 1, exportedAt: new Date().toISOString(), docs };
-  download(`awra9i-sauvegarde-${icsDate(today())}.json`, JSON.stringify(payload, null, 2), 'application/json');
+  download(`awraqi-sauvegarde-${icsDate(today())}.json`, JSON.stringify(payload, null, 2), 'application/json');
 });
 
 $('#file-import').addEventListener('change', async (e) => {
@@ -348,8 +348,43 @@ $('#file-import').addEventListener('change', async (e) => {
     saveDocs();
     render();
   } catch {
-    alert("Ce fichier n'est pas une sauvegarde Awra9i valide.");
+    alert("Ce fichier n'est pas une sauvegarde Awraqi valide.");
   }
 });
 
 render();
+
+/* ---------- PWA : installation & hors ligne ---------- */
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+// Demande au navigateur de ne pas effacer les données locales.
+if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+
+const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let installEvent = null;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installEvent = e;
+  $('#btn-install').hidden = false;
+});
+$('#btn-install').addEventListener('click', async () => {
+  if (!installEvent) return;
+  installEvent.prompt();
+  await installEvent.userChoice.catch(() => {});
+  installEvent = null;
+  $('#btn-install').hidden = true;
+});
+window.addEventListener('appinstalled', () => { $('#btn-install').hidden = true; });
+
+// iPhone / iPad : pas de bouton d'installation, on affiche l'astuce.
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let iosTipClosed = false;
+try { iosTipClosed = localStorage.getItem('awraqi.iosTipClosed') === '1'; } catch {}
+if (isIOS && !isStandalone && !iosTipClosed) $('#ios-tip').hidden = false;
+$('#btn-ios-close').addEventListener('click', () => {
+  $('#ios-tip').hidden = true;
+  try { localStorage.setItem('awraqi.iosTipClosed', '1'); } catch {}
+});

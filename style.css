@@ -39,16 +39,50 @@ body {
   line-height: 1.45;
 }
 
-.topbar {
-  position: sticky; top: 0; z-index: 5;
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 12px 16px; padding-top: max(12px, env(safe-area-inset-top));
-  background: var(--card); border-bottom: 1px solid var(--border);
+.hero {
+  position: relative; overflow: hidden;
+  background: linear-gradient(135deg, #14b8a6 0%, #0f766e 55%, #0f5f58 100%);
+  color: #fff;
+  padding: max(22px, env(safe-area-inset-top)) 16px 46px;
 }
-.brand { display: flex; align-items: center; gap: 10px; }
-.logo { font-size: 28px; }
-h1 { margin: 0; font-size: 1.25rem; }
-.tagline { margin: 0; font-size: .8rem; color: var(--muted); }
+/* Motif géométrique discret en fond */
+.hero::before {
+  content: ""; position: absolute; inset: 0; opacity: .12; pointer-events: none;
+  background-image:
+    radial-gradient(circle at 0 0, transparent 14px, #fff 15px, transparent 16px),
+    radial-gradient(circle at 100% 100%, transparent 14px, #fff 15px, transparent 16px);
+  background-size: 30px 30px;
+}
+.hero::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 26px;
+  background: var(--bg); border-radius: 26px 26px 0 0;
+}
+.hero-inner {
+  position: relative; max-width: 760px; margin: 0 auto;
+  display: flex; align-items: center; gap: 14px;
+}
+.hero-icon { width: 56px; height: 56px; border-radius: 16px; box-shadow: 0 6px 18px rgba(0,0,0,.25); flex: none; }
+.hero h1 {
+  margin: 0; font-family: "Reem Kufi", "Noto Kufi Arabic", "Geeza Pro", "Segoe UI", sans-serif;
+  font-size: 2.4rem; font-weight: 700; line-height: 1.4; letter-spacing: 0;
+  text-shadow: 0 2px 10px rgba(0,0,0,.18); text-align: left;
+}
+.tagline { margin: 4px 0 0; font-size: .85rem; opacity: .92; }
+.tagline .latin { font-weight: 700; letter-spacing: .04em; }
+
+.actionbar {
+  position: relative; z-index: 2; max-width: 760px; margin: -18px auto 0; padding: 0 16px;
+  display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;
+}
+.actionbar .btn { box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+.btn.install { background: #f59e0b; border-color: #f59e0b; color: #1f1300; }
+
+.ios-tip {
+  max-width: 728px; margin: 12px auto 0; padding: 10px 12px; display: flex; gap: 8px; align-items: center;
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); font-size: .88rem;
+}
+.ios-tip > span { flex: 1; }
+@media (max-width: 760px) { .ios-tip { margin: 12px 16px 0; } }
 
 main { max-width: 760px; margin: 0 auto; padding: 16px; }
 

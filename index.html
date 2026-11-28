@@ -5,20 +5,39 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f766e">
   <meta name="robots" content="noindex, nofollow">
-  <title>Awra9i – Papiers de la famille</title>
+  <title>أوراقي – Awraqi</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="أوراقي">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@600;700&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="logo" aria-hidden="true">📄</span>
-      <div>
-        <h1>Awra9i</h1>
-        <p class="tagline">Les papiers de la famille, sous contrôle</p>
+  <header class="hero">
+    <div class="hero-inner">
+      <img class="hero-icon" src="icons/icon-192.png" alt="" width="56" height="56">
+      <div class="hero-text">
+        <h1 lang="ar" dir="rtl">أوراقي</h1>
+        <p class="tagline"><span class="latin">Awraqi</span> · Les papiers de la famille, sous contrôle</p>
       </div>
     </div>
-    <button id="btn-add" class="btn primary">+ Ajouter</button>
   </header>
+
+  <div class="actionbar">
+    <button id="btn-install" class="btn install" hidden>⬇︎ Installer l'app</button>
+    <button id="btn-add" class="btn primary">+ Ajouter un document</button>
+  </div>
+
+  <div id="ios-tip" class="ios-tip" hidden>
+    <span>📲 Pour installer sur iPhone : touchez <strong>Partager</strong> <span aria-hidden="true">⎋</span> puis <strong>« Sur l'écran d'accueil »</strong>.</span>
+    <button class="btn ghost small" id="btn-ios-close" aria-label="Fermer">✕</button>
+  </div>
 
   <main>
     <section class="summary" aria-label="Résumé">
