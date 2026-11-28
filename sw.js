@@ -1,12 +1,12 @@
 // Service worker : fonctionnement hors ligne.
 // Stratégie « réseau d'abord » : toujours la dernière version si connecté,
 // la copie en cache sinon.
-const CACHE = 'awraqi-v2';
+const CACHE = 'awraqi-v3';
 const SHELL = [
   './',
   './index.html',
-  './style.css',
-  './app.js',
+  './style.css?v=3',
+  './app.js?v=3',
   './manifest.webmanifest',
   './icons/favicon.svg',
   './icons/icon-192.png',
@@ -33,7 +33,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin && !isFont) return;
 
   event.respondWith(
-    fetch(req)
+    // « no-cache » : on revérifie toujours auprès du serveur (évite les vieux fichiers).
+    fetch(req, url.origin === self.location.origin ? { cache: 'no-cache' } : undefined)
       .then((res) => {
         if (res.ok || res.type === 'opaque') {
           const copy = res.clone();

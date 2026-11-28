@@ -354,6 +354,23 @@ $('#file-import').addEventListener('change', async (e) => {
 
 render();
 
+/* ---------- Navigation : page « Rappels & sauvegarde » ---------- */
+
+function route() {
+  const onTools = location.hash === '#outils';
+  $('#page-tools').hidden = !onTools;
+  document.querySelector('main').hidden = onTools;
+  $('.actionbar').hidden = onTools;
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route);
+$('#btn-back').addEventListener('click', (e) => {
+  e.preventDefault();
+  if (history.length > 1 && location.hash === '#outils') history.back();
+  else location.hash = '';
+});
+route();
+
 /* ---------- PWA : installation & hors ligne ---------- */
 
 if ('serviceWorker' in navigator) {

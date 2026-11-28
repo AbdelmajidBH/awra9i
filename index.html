@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@600;700&display=swap">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
   <header class="hero">
@@ -26,6 +26,7 @@
         <h1 lang="ar" dir="rtl">أوراقي</h1>
         <p class="tagline"><span class="latin">Awraqi</span> · Les papiers de la famille, sous contrôle</p>
       </div>
+      <a href="#outils" class="hero-tools" aria-label="Rappels et sauvegarde" title="Rappels et sauvegarde">⚙︎</a>
     </div>
   </header>
 
@@ -60,16 +61,29 @@
       <button class="btn primary" id="btn-add-empty">+ Ajouter un document</button>
     </section>
 
-    <section class="tools">
-      <h2>Outils</h2>
-      <div class="tools-grid">
-        <button id="btn-ics" class="btn">📅 Ajouter les rappels à mon agenda (.ics)</button>
-        <button id="btn-export" class="btn">💾 Sauvegarder (JSON)</button>
-        <label class="btn" for="file-import">📂 Restaurer une sauvegarde<input type="file" id="file-import" accept="application/json,.json" hidden></label>
-      </div>
-      <p class="hint">🔒 Vos données restent <strong>uniquement dans ce navigateur</strong>, rien n'est envoyé sur Internet. Pensez à sauvegarder régulièrement.</p>
-    </section>
   </main>
+
+  <section id="page-tools" class="page" hidden>
+    <div class="page-head">
+      <a href="#" class="btn ghost small" id="btn-back">← Retour</a>
+      <h2>Rappels &amp; sauvegarde</h2>
+    </div>
+
+    <div class="card">
+      <h3>📅 Rappels dans l'agenda</h3>
+      <p class="hint">Ajoute les dates de renouvellement et d'expiration à votre agenda (Google, iPhone, Outlook). C'est l'agenda qui vous enverra les notifications.</p>
+      <button id="btn-ics" class="btn primary">Ajouter les rappels à mon agenda</button>
+    </div>
+
+    <div class="card">
+      <h3>💾 Sauvegarde</h3>
+      <p class="hint">🔒 Vos données restent <strong>uniquement sur ce téléphone</strong>, rien n'est envoyé sur Internet. Faites une sauvegarde régulièrement, et pour passer les données sur un autre appareil.</p>
+      <div class="tools-grid">
+        <button id="btn-export" class="btn">Sauvegarder (fichier JSON)</button>
+        <label class="btn" for="file-import">Restaurer une sauvegarde<input type="file" id="file-import" accept="application/json,.json" hidden></label>
+      </div>
+    </div>
+  </section>
 
   <dialog id="dlg">
     <form id="form" method="dialog">
@@ -104,6 +118,6 @@
     </form>
   </dialog>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>
