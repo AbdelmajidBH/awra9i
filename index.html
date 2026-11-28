@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Awra9i – Papiers de la famille</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">📄</span>
+      <div>
+        <h1>Awra9i</h1>
+        <p class="tagline">Les papiers de la famille, sous contrôle</p>
+      </div>
+    </div>
+    <button id="btn-add" class="btn primary">+ Ajouter</button>
+  </header>
+
+  <main>
+    <section class="summary" aria-label="Résumé">
+      <button class="stat expired" data-filter="expired"><span class="n" id="c-expired">0</span><span class="l">Expirés</span></button>
+      <button class="stat danger"  data-filter="danger"><span class="n" id="c-danger">0</span><span class="l">À renouveler</span></button>
+      <button class="stat warning" data-filter="warning"><span class="n" id="c-warning">0</span><span class="l">Bientôt</span></button>
+      <button class="stat ok"      data-filter="ok"><span class="n" id="c-ok">0</span><span class="l">Valides</span></button>
+    </section>
+
+    <section class="toolbar">
+      <select id="f-member" aria-label="Filtrer par membre"><option value="">Toute la famille</option></select>
+      <button id="btn-clear-filter" class="btn ghost small" hidden>✕ Retirer le filtre</button>
+    </section>
+
+    <section id="list" class="list" aria-live="polite"></section>
+
+    <section id="empty" class="empty" hidden>
+      <p>Aucun document pour l'instant.</p>
+      <p>Ajoutez le premier : un passeport, un titre de séjour, une CNI…</p>
+      <button class="btn primary" id="btn-add-empty">+ Ajouter un document</button>
+    </section>
+
+    <section class="tools">
+      <h2>Outils</h2>
+      <div class="tools-grid">
+        <button id="btn-ics" class="btn">📅 Ajouter les rappels à mon agenda (.ics)</button>
+        <button id="btn-export" class="btn">💾 Sauvegarder (JSON)</button>
+        <label class="btn" for="file-import">📂 Restaurer une sauvegarde<input type="file" id="file-import" accept="application/json,.json" hidden></label>
+      </div>
+      <p class="hint">🔒 Vos données restent <strong>uniquement dans ce navigateur</strong>, rien n'est envoyé sur Internet. Pensez à sauvegarder régulièrement.</p>
+    </section>
+  </main>
+
+  <dialog id="dlg">
+    <form id="form" method="dialog">
+      <h2 id="dlg-title">Ajouter un document</h2>
+      <input type="hidden" name="id">
+      <label>Membre de la famille
+        <input name="member" list="members" required placeholder="Ex. Papa, Yasmine…" autocomplete="off">
+        <datalist id="members"></datalist>
+      </label>
+      <label>Type de document
+        <select name="type" required></select>
+      </label>
+      <label id="lbl-custom" hidden>Précisez
+        <input name="custom" placeholder="Ex. Carte de résident">
+      </label>
+      <label>Date d'expiration
+        <input type="date" name="expiry" required>
+      </label>
+      <label>Alerter combien de mois avant ?
+        <input type="number" name="lead" min="0" max="24" step="1" required>
+        <small>Valeur conseillée selon le type de document, modifiable.</small>
+      </label>
+      <label>Note (facultatif)
+        <input name="note" placeholder="Ex. RDV préfecture à prendre en ligne">
+      </label>
+      <div class="dlg-actions">
+        <button type="button" id="btn-delete" class="btn danger-btn" hidden>Supprimer</button>
+        <span class="spacer"></span>
+        <button type="button" id="btn-cancel" class="btn ghost">Annuler</button>
+        <button type="submit" class="btn primary">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
