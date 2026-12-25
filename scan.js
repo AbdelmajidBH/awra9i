@@ -120,7 +120,7 @@ const MRZ = (() => {
 const Scanner = (() => {
   const BASE = new URL('vendor/tesseract/', document.baseURI).href;
   let workerPromise = null;
-  let lastText = ''; // dernier texte lu (affiché seulement sur le téléphone, en cas d'échec)
+  let bandFound = false; // une bande <<< a-t-elle été repérée lors du dernier scan ?
 
   function loadScript(src) {
     return new Promise((ok, ko) => {
@@ -148,19 +148,25 @@ const Scanner = (() => {
 
   const WHITELIST = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<';
 
-  // Photo → canvas pleine résolution (max 3000 px), tourné de `rotate` degrés.
-  async function loadRotated(file, rotate) {
+  // Photo décodée une seule fois (max 2400 px), puis tournée de `rotate` degrés.
+  async function decode(file) {
     const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(file));
-    const scale = Math.min(1, 3000 / Math.max(bmp.width, bmp.height));
-    const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+    const scale = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close && bmp.close();
+    return c;
+  }
+  function rotated(src, rotate) {
+    if (!rotate) return src;
     const rot = rotate % 180 !== 0;
     const c = document.createElement('canvas');
-    c.width = rot ? h : w; c.height = rot ? w : h;
+    c.width = rot ? src.height : src.width; c.height = rot ? src.width : src.height;
     const ctx = c.getContext('2d');
     ctx.translate(c.width / 2, c.height / 2);
     ctx.rotate((rotate * Math.PI) / 180);
-    ctx.drawImage(bmp, -w / 2, -h / 2, w, h);
-    bmp.close && bmp.close();
+    ctx.drawImage(src, -src.width / 2, -src.height / 2);
     return c;
   }
 
@@ -219,7 +225,7 @@ const Scanner = (() => {
 
   // Étape 1 : repérer la bande MRZ (lignes longues pleines de « < »).
   async function locate(worker, full) {
-    const k = Math.min(1, 1600 / Math.max(full.width, full.height));
+    const k = Math.min(1, 1200 / Math.max(full.width, full.height));
     const small = crop(full, 0, 0, full.width, full.height, Math.round(full.width * k));
     await worker.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '11' });
     const { data } = await worker.recognize(small);
@@ -248,10 +254,9 @@ const Scanner = (() => {
     await worker.setParameters({ tessedit_char_whitelist: WHITELIST, tessedit_pageseg_mode: '6' });
     let best = null;
     for (const clean of [false, true]) {
-      const c = crop(full, z.x, z.y, z.w, z.h, Math.min(1800, Math.max(z.w, 1000) * 2.5));
+      const c = crop(full, z.x, z.y, z.w, z.h, Math.min(1400, Math.max(z.w, 900) * 2));
       if (clean) binarize(c);
       const { data } = await worker.recognize(c);
-      if (data.text.trim()) lastText = data.text.trim();
       const r = MRZ.parse(data.text);
       if (r && r.expiryValid) return r;
       if (r && !best) best = r;
@@ -259,30 +264,31 @@ const Scanner = (() => {
     return best;
   }
 
-  async function scan(file, onStep) {
-    lastText = '';
+  // `cancelled()` est vérifié entre chaque étape pour pouvoir annuler.
+  async function scan(file, onStep, cancelled = () => false) {
+    bandFound = false;
+    const step = (m) => { if (cancelled()) throw new Error('cancelled'); onStep && onStep(m); };
     const worker = await getWorker((m) => onStep && onStep({ phase: 'load', ...m }));
+    const photo = await decode(file);
     const rotations = [0, 90, 270, 180];
     let best = null;
     for (let i = 0; i < rotations.length; i++) {
-      onStep && onStep({ phase: 'read', attempt: i + 1, total: rotations.length });
-      const full = await loadRotated(file, rotations[i]);
+      step({ phase: 'read', attempt: i + 1, total: rotations.length + 1 });
+      const full = rotated(photo, rotations[i]);
       const zone = await locate(worker, full);
-      // Zone repérée d'abord ; en secours, le bas de l'image (où est la MRZ) puis l'image entière.
-      const zones = [
-        zone,
-        { x: 0, y: full.height * 0.45, w: full.width, h: full.height * 0.55 },
-        i === 0 ? { x: 0, y: 0, w: full.width, h: full.height } : null,
-      ].filter(Boolean);
-      for (const z of zones) {
-        const r = await readZone(worker, full, z);
-        if (r && r.expiryValid) return r;
-        if (r && !best) best = r;
-      }
-      if (zone && best) break; // bonne orientation trouvée
+      if (!zone) continue; // pas de bande dans cette orientation : on tourne
+      bandFound = true;
+      step({ phase: 'zoom', attempt: i + 1, total: rotations.length + 1 });
+      const r = await readZone(worker, full, zone);
+      if (r && r.expiryValid) return r;
+      if (r && !best) best = r;
+      if (best) break;
     }
-    return best;
+    if (best) return best;
+    // Dernier essai : bas de la photo, sans repérage.
+    step({ phase: 'read', attempt: rotations.length + 1, total: rotations.length + 1 });
+    return readZone(worker, photo, { x: 0, y: photo.height * 0.45, w: photo.width, h: photo.height * 0.55 });
   }
 
-  return { scan, preload: () => getWorker(), lastText: () => lastText };
+  return { scan, preload: () => getWorker(), bandFound: () => bandFound };
 })();

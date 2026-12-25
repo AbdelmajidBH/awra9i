@@ -241,17 +241,37 @@ $('#btn-add-empty').addEventListener('click', () => openForm());
 const norm = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const titleCase = (s) => s.toLowerCase().replace(/(^|[\s-])\p{L}/gu, (m) => m.toUpperCase());
 
-// Retrouve le membre de la famille d'après le nom lu sur le document.
+// Distance d'édition (nombre de lettres différentes) : tolère les erreurs de lecture.
+function editDistance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+
+// Retrouve le membre de la famille d'après le nom lu. Si rien ne correspond,
+// on laisse le champ vide plutôt que d'y mettre un nom mal lu.
 function guessMember(r) {
-  const first = (r.given || '').split(' ')[0];
-  const candidates = [first, r.given, `${r.given} ${r.surname}`, `${first} ${r.surname}`, r.surname].filter(Boolean);
+  const words = `${r.given || ''} ${r.surname || ''}`.split(/\s+/).filter((w) => w.length >= 3).map(norm);
+  let best = '', bestD = Infinity;
   for (const m of members()) {
-    if (candidates.some((c) => norm(c) === norm(m))) return m;
+    for (const part of norm(m).split(/\s+/)) {
+      for (const w of words) {
+        const dist = editDistance(part, w);
+        const tol = part.length >= 6 ? 2 : 1;
+        if (dist <= tol && dist < bestD) { best = m; bestD = dist; }
+      }
+    }
   }
-  return titleCase(first || r.surname || '');
+  return best;
 }
 
 const dlgScan = $('#dlg-scan');
+let scanCancelled = false;
+$('#btn-scan-cancel').addEventListener('click', () => { scanCancelled = true; dlgScan.close(); });
+dlgScan.addEventListener('cancel', () => { scanCancelled = true; });
 function scanStatus(text, pct) {
   $('#scan-status').textContent = text;
   const bar = $('#scan-bar');
@@ -271,8 +291,11 @@ $('#btn-src-gallery').addEventListener('click', () => { dlgSource.close(); $('#f
 }));
 
 async function scanFile(file) {
+  if (dlg.open) dlg.close();
   scanStatus('Préparation…', null);
+  scanCancelled = false;
   dlgScan.showModal();
+  const t0 = Date.now();
   let r = null;
   try {
     r = await Scanner.scan(file, (m) => {
@@ -280,21 +303,25 @@ async function scanFile(file) {
         const first = m.status && /load|initializ/i.test(m.status);
         if (first) scanStatus('Chargement du moteur de lecture… (≈ 7 Mo la première fois)', m.progress != null ? m.progress : null);
       } else {
-        scanStatus(`Lecture du document… (essai ${m.attempt}/${m.total})`, (m.attempt - 1) / m.total);
+        const label = m.phase === 'zoom' ? 'Bande trouvée, lecture…' : 'Recherche de la bande <<<…';
+        scanStatus(`${label} (${m.attempt}/${m.total})`, (m.attempt - 1) / m.total);
       }
-    });
+    }, () => scanCancelled);
   } catch (err) {
     dlgScan.close();
-    alert("Impossible de charger le moteur de lecture. Vérifiez la connexion pour le premier scan, puis réessayez.");
+    if (!scanCancelled) alert("Impossible de charger le moteur de lecture. Vérifiez la connexion pour le premier scan, puis réessayez.");
     return;
   }
   dlgScan.close();
+  console.info(`Scan : ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 
   if (!r) {
+    const found = Scanner.bandFound();
     openForm(null, null, {
       kind: 'warn',
-      html: "😕 <strong>Lecture impossible.</strong> Seuls les documents avec une bande de 2-3 lignes <code>&lt;&lt;&lt;</code> (passeport, titre de séjour, nouvelle CNI) sont lus. Astuce : photo à plat, bien éclairée, sans reflet, bande MRZ nette. Vous pouvez aussi remplir à la main." +
-        (Scanner.lastText() ? `<details><summary>Détails techniques (texte lu)</summary><pre>${esc(Scanner.lastText().slice(0, 600))}</pre></details>` : ''),
+      html: found
+        ? "😕 <strong>Bande <code>&lt;&lt;&lt;</code> trouvée mais illisible.</strong> Reprenez la photo plus près, bien nette, sans reflet sur la bande. Vous pouvez aussi remplir à la main."
+        : "😕 <strong>Aucune bande <code>&lt;&lt;&lt;</code> trouvée sur la photo.</strong><br>• Passeport : en bas de la page avec la photo.<br>• Titre de séjour / CNI : au <strong>verso</strong> (au dos) de la carte.<br>Cadrez le document en entier, à plat et bien éclairé. Vous pouvez aussi remplir à la main.",
     });
     return;
   }
@@ -306,9 +333,10 @@ async function scanFile(file) {
     lead: DOC_TYPES.find((t) => t.id === type).lead,
   };
   const who = esc(titleCase(`${(r.given || '').split(' ')[0]} ${r.surname}`.trim()));
+  const memberHint = prefill.member ? '' : ` Nom lu (peut contenir des erreurs) : <strong>${who}</strong>. Choisissez le membre de la famille.`;
   openForm(null, prefill, r.expiryValid
-    ? { kind: 'ok', html: `✅ <strong>Document lu</strong>${who ? ` : ${who}` : ''}. Date vérifiée par le code de contrôle. Vérifiez le membre et le type, puis enregistrez.` }
-    : { kind: 'warn', html: `⚠️ <strong>Lecture incertaine</strong>${who ? ` (${who})` : ''} : <strong>vérifiez bien la date</strong> avec le document.` });
+    ? { kind: 'ok', html: `✅ <strong>Document lu.</strong> Date vérifiée par le code de contrôle.${memberHint} Vérifiez puis enregistrez.` }
+    : { kind: 'warn', html: `⚠️ <strong>Lecture incertaine</strong> : <strong>vérifiez bien la date</strong> avec le document.${memberHint}` });
 }
 
 $('#list').addEventListener('click', (e) => {
