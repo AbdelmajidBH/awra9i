@@ -293,7 +293,8 @@ async function scanFile(file) {
   if (!r) {
     openForm(null, null, {
       kind: 'warn',
-      html: "😕 <strong>Lecture impossible.</strong> Seuls les documents avec une bande de 2-3 lignes <code>&lt;&lt;&lt;</code> (passeport, titre de séjour, nouvelle CNI) sont lus. Astuce : photo à plat, bien éclairée, sans reflet, bande MRZ nette. Vous pouvez aussi remplir à la main.",
+      html: "😕 <strong>Lecture impossible.</strong> Seuls les documents avec une bande de 2-3 lignes <code>&lt;&lt;&lt;</code> (passeport, titre de séjour, nouvelle CNI) sont lus. Astuce : photo à plat, bien éclairée, sans reflet, bande MRZ nette. Vous pouvez aussi remplir à la main." +
+        (Scanner.lastText() ? `<details><summary>Détails techniques (texte lu)</summary><pre>${esc(Scanner.lastText().slice(0, 600))}</pre></details>` : ''),
     });
     return;
   }
@@ -304,7 +305,7 @@ async function scanFile(file) {
     expiry: r.expiry || '',
     lead: DOC_TYPES.find((t) => t.id === type).lead,
   };
-  const who = esc(titleCase(`${r.given} ${r.surname}`.trim()));
+  const who = esc(titleCase(`${(r.given || '').split(' ')[0]} ${r.surname}`.trim()));
   openForm(null, prefill, r.expiryValid
     ? { kind: 'ok', html: `✅ <strong>Document lu</strong>${who ? ` : ${who}` : ''}. Date vérifiée par le code de contrôle. Vérifiez le membre et le type, puis enregistrez.` }
     : { kind: 'warn', html: `⚠️ <strong>Lecture incertaine</strong>${who ? ` (${who})` : ''} : <strong>vérifiez bien la date</strong> avec le document.` });

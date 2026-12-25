@@ -21,7 +21,7 @@ const MRZ = (() => {
       .split(/\n+/)
       .map((l) => l.replace(/\s+/g, '').replace(/[^A-Z0-9<]/g, ''))
       // Une ligne MRZ fait 30, 36 ou 44 caractères et contient des « < ».
-      .filter((l) => l.length >= 25 && (l.match(/</g) || []).length >= 2);
+      .filter((l) => l.length >= 20 && (l.includes('<') || (l.match(/\d/g) || []).length >= 12));
   }
   const fit = (l, n) => (l.length >= n ? l.slice(0, n) : l + '<'.repeat(n - l.length));
 
@@ -47,36 +47,63 @@ const MRZ = (() => {
     return { value: parseDate(d, kind), valid: checkDigit(d) === c };
   }
 
+  // Recherche tolérante : la séquence « naissance(6) + contrôle + sexe + expiration(6) + contrôle »
+  // est cherchée N'IMPORTE OÙ dans chaque ligne, pour résister aux caractères perdus ou en trop.
   function parse(text) {
     const lines = cleanLines(text);
-    const results = [];
-    for (let i = 0; i < lines.length; i++) {
-      const a = lines[i], b = lines[i + 1], c = lines[i + 2];
-      // TD1 (cartes : CNI, titre de séjour) : 3 lignes de 30.
-      if (b && c && a.length <= 33 && /^[ACI]/.test(a)) {
-        const l1 = fit(a, 30), l2 = fit(b, 30), l3 = fit(c, 30);
-        const exp = dateField(l2.slice(8, 14), l2[14], 'expiry');
-        const birth = dateField(l2.slice(0, 6), l2[6], 'birth');
-        results.push({ format: 'TD1', code: l1.slice(0, 2), issuer: l1.slice(2, 5), ...names(l3), expiry: exp.value, expiryValid: exp.valid, birthValid: birth.valid, birth: birth.value });
+    const found = [];
+    lines.forEach((line, i) => {
+      const d = toDigits(line);
+      for (let p = 0; p + 15 <= d.length; p++) {
+        const seg = d.slice(p, p + 15);
+        if (!/^\d{7}[A-Z<]\d{7}$/.test(seg)) continue;
+        const birth = seg.slice(0, 6), exp = seg.slice(8, 14);
+        const birthValid = checkDigit(birth) === seg[6];
+        const expiryValid = checkDigit(exp) === seg[14];
+        const expiry = parseDate(exp, 'expiry');
+        if (!expiry || !parseDate(birth, 'birth')) continue;
+        found.push({ i, p, line, expiry, expiryValid, birthValid, birth: parseDate(birth, 'birth') });
       }
-      // TD3 (passeport, 2 × 44) et TD2 / visa (2 × 36).
-      if (b && /^[PVACI]/.test(a) && a.length >= 34) {
-        const n = a.length >= 40 || b.length >= 40 ? 44 : 36;
-        const l1 = fit(a, n), l2 = fit(b, n);
-        const exp = dateField(l2.slice(21, 27), l2[27], 'expiry');
-        const birth = dateField(l2.slice(13, 19), l2[19], 'birth');
-        results.push({ format: n === 44 ? 'TD3' : 'TD2', code: l1.slice(0, 2), issuer: l1.slice(2, 5), ...names(l1.slice(5)), expiry: exp.value, expiryValid: exp.valid, birthValid: birth.valid, birth: birth.value });
+    });
+    if (!found.length) return null;
+    const score = (f) => (f.expiryValid ? 4 : 0) + (f.birthValid ? 2 : 0) + (f.p === 0 || f.p === 13 ? 1 : 0);
+    found.sort((a, b) => score(b) - score(a));
+    const f = found[0];
+
+    // Format : TD1 (3 lignes de 30, dates en début de ligne 2) ou TD3/TD2 (2 lignes, dates au milieu).
+    const above = lines[f.i - 1] || '', below = lines[f.i + 1] || '';
+    const td1 = f.p <= 2 && f.line.length <= 34;
+    let code = '', nameField = '';
+    if (td1) {
+      code = above.slice(0, 2);
+      nameField = below;
+    } else {
+      // Ligne 1 du passeport : « P<PAYS NOM<<PRÉNOMS ». Si le « P » a été perdu, on le retrouve.
+      const n = f.line.length >= 40 ? 44 : 36;
+      const missing = Math.max(0, Math.min(2, n - above.length));
+      code = missing ? (n === 44 ? 'P<' : '') : above.slice(0, 2);
+      // Le code pays (3 lettres juste avant la date de naissance, ligne 2) figure aussi
+      // en tête de la ligne 1 : les noms commencent juste après.
+      const toLetters = (x) => x.replace(/0/g, 'O').replace(/1/g, 'I').replace(/5/g, 'S').replace(/8/g, 'B').replace(/2/g, 'Z');
+      const nat = toLetters(f.line.slice(Math.max(0, f.p - 3), f.p));
+      const head = toLetters(above.slice(0, 8));
+      let at = nat.length === 3 ? head.indexOf(nat) : -1;
+      if (at < 0 && nat.length === 3) {
+        // Tolère une lettre mal lue dans le code pays.
+        for (let k = 0; k <= 5 && at < 0; k++) {
+          const diff = [...nat].filter((ch, j) => head[k + j] !== ch).length;
+          if (diff <= 1) at = k;
+        }
       }
+      nameField = at >= 0 ? above.slice(at + 3) : above.slice(Math.max(0, 5 - missing));
     }
-    // On garde le meilleur résultat : date d'expiration lue et contrôlée en priorité.
-    const score = (r) => (r.expiry ? 2 : 0) + (r.expiryValid ? 4 : 0) + (r.birthValid ? 1 : 0) + (r.surname ? 1 : 0);
-    results.sort((x, y) => score(y) - score(x));
-    return results[0] && results[0].expiry ? results[0] : null;
+    return { format: td1 ? 'TD1' : 'TD3', code, ...names(nameField.replace(/^[^A-Z]*/, '')), expiry: f.expiry, expiryValid: f.expiryValid, birthValid: f.birthValid, birth: f.birth };
   }
 
   // Type de document d'après le code MRZ.
   function docType(r) {
     const code = r.code.replace(/</g, '');
+    if (!code && r.format === 'TD3') return 'passeport';
     if (code.startsWith('P')) return 'passeport';
     if (code.startsWith('V')) return 'visa';
     // Titres de séjour : codes « IR », « AR », « RP »… selon les pays.
@@ -93,6 +120,7 @@ const MRZ = (() => {
 const Scanner = (() => {
   const BASE = new URL('vendor/tesseract/', document.baseURI).href;
   let workerPromise = null;
+  let lastText = ''; // dernier texte lu (affiché seulement sur le téléphone, en cas d'échec)
 
   function loadScript(src) {
     return new Promise((ok, ko) => {
@@ -112,71 +140,149 @@ const Scanner = (() => {
           langPath: BASE + 'lang',
           logger: (m) => onProgress && onProgress(m),
         });
-        await w.setParameters({
-          tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
-          tessedit_pageseg_mode: '6',
-        });
         return w;
       })().catch((e) => { workerPromise = null; throw e; });
     }
     return workerPromise;
   }
 
-  // Image → canvas en niveaux de gris, contraste renforcé, recadrée.
-  async function prepare(file, cropTop, rotate) {
+  const WHITELIST = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<';
+
+  // Photo → canvas pleine résolution (max 3000 px), tourné de `rotate` degrés.
+  async function loadRotated(file, rotate) {
     const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(file));
-    const maxW = 1800;
-    const scale = Math.min(1, maxW / Math.max(bmp.width, bmp.height));
+    const scale = Math.min(1, 3000 / Math.max(bmp.width, bmp.height));
     const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
     const rot = rotate % 180 !== 0;
-    const full = document.createElement('canvas');
-    full.width = rot ? h : w; full.height = rot ? w : h;
-    const fctx = full.getContext('2d');
-    fctx.translate(full.width / 2, full.height / 2);
-    fctx.rotate((rotate * Math.PI) / 180);
-    fctx.drawImage(bmp, -w / 2, -h / 2, w, h);
-    bmp.close && bmp.close();
-
-    const y0 = Math.round(full.height * cropTop);
     const c = document.createElement('canvas');
-    c.width = full.width; c.height = full.height - y0;
+    c.width = rot ? h : w; c.height = rot ? w : h;
+    const ctx = c.getContext('2d');
+    ctx.translate(c.width / 2, c.height / 2);
+    ctx.rotate((rotate * Math.PI) / 180);
+    ctx.drawImage(bmp, -w / 2, -h / 2, w, h);
+    bmp.close && bmp.close();
+    return c;
+  }
+
+  // Copie (recadrée et redimensionnée) d'un canvas.
+  function crop(src, x, y, w, h, targetW) {
+    x = Math.max(0, Math.round(x)); y = Math.max(0, Math.round(y));
+    w = Math.min(src.width - x, Math.round(w)); h = Math.min(src.height - y, Math.round(h));
+    const k = targetW ? targetW / w : 1;
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * k); c.height = Math.round(h * k);
     const ctx = c.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(full, 0, y0, c.width, c.height, 0, 0, c.width, c.height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, x, y, w, h, 0, 0, c.width, c.height);
+    return c;
+  }
+
+  function gray(c) {
+    const ctx = c.getContext('2d', { willReadFrequently: true });
     const img = ctx.getImageData(0, 0, c.width, c.height);
-    const px = img.data;
-    let min = 255, max = 0;
-    for (let i = 0; i < px.length; i += 4) {
-      const g = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
-      px[i] = g;
-      if (g < min) min = g;
-      if (g > max) max = g;
+    const g = new Float32Array(c.width * c.height);
+    for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = 0.299 * img.data[i] + 0.587 * img.data[i + 1] + 0.114 * img.data[i + 2];
+    return { g, img, ctx };
+  }
+
+  // Binarisation adaptative (Sauvola) : supprime les ombres et l'éclairage inégal.
+  function binarize(c) {
+    const W = c.width, H = c.height;
+    const { g, img, ctx } = gray(c);
+    const S = new Float64Array((W + 1) * (H + 1)), S2 = new Float64Array((W + 1) * (H + 1));
+    for (let y = 0; y < H; y++) {
+      let row = 0, row2 = 0;
+      for (let x = 0; x < W; x++) {
+        const v = g[y * W + x]; row += v; row2 += v * v;
+        S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + row;
+        S2[(y + 1) * (W + 1) + x + 1] = S2[y * (W + 1) + x + 1] + row2;
+      }
     }
-    const range = Math.max(1, max - min);
-    for (let i = 0; i < px.length; i += 4) {
-      const g = ((px[i] - min) / range) * 255;
-      px[i] = px[i + 1] = px[i + 2] = g;
+    const r = Math.max(8, Math.round(Math.min(W, H) / 12));
+    for (let y = 0; y < H; y++) {
+      const y0 = Math.max(0, y - r), y1 = Math.min(H, y + r + 1);
+      for (let x = 0; x < W; x++) {
+        const x0 = Math.max(0, x - r), x1 = Math.min(W, x + r + 1);
+        const n = (x1 - x0) * (y1 - y0);
+        const a = (i, j) => i * (W + 1) + j;
+        const sum = S[a(y1, x1)] - S[a(y0, x1)] - S[a(y1, x0)] + S[a(y0, x0)];
+        const sum2 = S2[a(y1, x1)] - S2[a(y0, x1)] - S2[a(y1, x0)] + S2[a(y0, x0)];
+        const m = sum / n, sd = Math.sqrt(Math.max(0, sum2 / n - m * m));
+        const v = g[y * W + x] > m * (1 + 0.2 * (sd / 128 - 1)) ? 255 : 0;
+        const i = (y * W + x) * 4;
+        img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+      }
     }
     ctx.putImageData(img, 0, 0);
     return c;
   }
 
-  // Plusieurs tentatives : bas de la photo (où est la MRZ), puis photo entière, puis tournée.
-  async function scan(file, onStep) {
-    const worker = await getWorker((m) => onStep && onStep({ phase: 'load', ...m }));
-    const attempts = [
-      [0.45, 0], [0, 0], [0.45, 180], [0, 90], [0, 270],
-    ];
+  // Étape 1 : repérer la bande MRZ (lignes longues pleines de « < »).
+  async function locate(worker, full) {
+    const k = Math.min(1, 1600 / Math.max(full.width, full.height));
+    const small = crop(full, 0, 0, full.width, full.height, Math.round(full.width * k));
+    await worker.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '11' });
+    const { data } = await worker.recognize(small);
+    const lines = (data.lines || []).filter((l) => {
+      const t = l.text.replace(/\s+/g, '').toUpperCase();
+      return /[<«‹]{2,}|<K|K<|KKKK/.test(t) && t.length >= 12;
+    });
+    if (!lines.length) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = 0, y1 = 0;
+    for (const l of lines) {
+      x0 = Math.min(x0, l.bbox.x0); y0 = Math.min(y0, l.bbox.y0);
+      x1 = Math.max(x1, l.bbox.x1); y1 = Math.max(y1, l.bbox.y1);
+    }
+    const lineH = (y1 - y0) / lines.length;
+    // Marges larges : les lignes MRZ voisines ont pu être manquées.
+    return {
+      x: (x0 - (x1 - x0) * 0.08) / k,
+      y: (y0 - lineH * 1.6) / k,
+      w: ((x1 - x0) * 1.16) / k,
+      h: (y1 - y0 + lineH * 3.2) / k,
+    };
+  }
+
+  // Étape 2 : lecture de la zone repérée, zoomée et nettoyée.
+  async function readZone(worker, full, z) {
+    await worker.setParameters({ tessedit_char_whitelist: WHITELIST, tessedit_pageseg_mode: '6' });
     let best = null;
-    for (let i = 0; i < attempts.length; i++) {
-      onStep && onStep({ phase: 'read', attempt: i + 1, total: attempts.length });
-      const canvas = await prepare(file, ...attempts[i]);
-      const { data } = await worker.recognize(canvas);
+    for (const clean of [false, true]) {
+      const c = crop(full, z.x, z.y, z.w, z.h, Math.min(1800, Math.max(z.w, 1000) * 2.5));
+      if (clean) binarize(c);
+      const { data } = await worker.recognize(c);
+      if (data.text.trim()) lastText = data.text.trim();
       const r = MRZ.parse(data.text);
-      if (r && r.expiryValid) return r; // lu et vérifié : inutile d'insister
+      if (r && r.expiryValid) return r;
       if (r && !best) best = r;
     }
     return best;
   }
 
-  return { scan, preload: () => getWorker() };
+  async function scan(file, onStep) {
+    lastText = '';
+    const worker = await getWorker((m) => onStep && onStep({ phase: 'load', ...m }));
+    const rotations = [0, 90, 270, 180];
+    let best = null;
+    for (let i = 0; i < rotations.length; i++) {
+      onStep && onStep({ phase: 'read', attempt: i + 1, total: rotations.length });
+      const full = await loadRotated(file, rotations[i]);
+      const zone = await locate(worker, full);
+      // Zone repérée d'abord ; en secours, le bas de l'image (où est la MRZ) puis l'image entière.
+      const zones = [
+        zone,
+        { x: 0, y: full.height * 0.45, w: full.width, h: full.height * 0.55 },
+        i === 0 ? { x: 0, y: 0, w: full.width, h: full.height } : null,
+      ].filter(Boolean);
+      for (const z of zones) {
+        const r = await readZone(worker, full, z);
+        if (r && r.expiryValid) return r;
+        if (r && !best) best = r;
+      }
+      if (zone && best) break; // bonne orientation trouvée
+    }
+    return best;
+  }
+
+  return { scan, preload: () => getWorker(), lastText: () => lastText };
 })();
