@@ -13,6 +13,7 @@ Petite application web pour suivre les dates d'expiration des papiers de la fami
 - Filtres par membre et par statut.
 - Export **.ics** : ajoute les rappels dans Google Agenda, l'agenda de l'iPhone ou Outlook. C'est l'agenda qui envoie les notifications.
 - Sauvegarde et restauration en **JSON**.
+- 📷 **Scan d'un document** (prototype) : lecture de la bande MRZ des passeports, titres de séjour et nouvelles CNI. Le type de document, le membre et la date d'expiration sont proposés automatiquement, puis on vérifie avant d'enregistrer. La lecture se fait **sur le téléphone** grâce à [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0), hébergé dans `vendor/tesseract/`. La photo n'est ni envoyée ni enregistrée.
 
 ## Confidentialité
 

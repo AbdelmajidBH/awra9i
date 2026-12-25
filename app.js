@@ -170,17 +170,23 @@ const dlg = $('#dlg');
 const form = $('#form');
 form.type.innerHTML = DOC_TYPES.map((t) => `<option value="${t.id}">${t.label}</option>`).join('');
 
-function openForm(doc) {
+// doc = document existant (modification) ; prefill = valeurs proposées (scan).
+function openForm(doc, prefill, notice) {
   form.reset();
+  const n = $('#scan-notice');
+  n.hidden = !notice;
+  if (notice) { n.className = `scan-notice ${notice.kind}`; n.innerHTML = notice.html; }
+  if (!doc && prefill) doc = null;
+  const v = doc || prefill;
   $('#dlg-title').textContent = doc ? 'Modifier le document' : 'Ajouter un document';
   $('#btn-delete').hidden = !doc;
   form.id.value = doc?.id || '';
-  form.member.value = doc?.member || filterMember || '';
-  form.type.value = doc?.type || 'titre_sejour';
-  form.custom.value = doc?.custom || '';
-  form.expiry.value = doc?.expiry || '';
-  form.lead.value = doc?.lead ?? DOC_TYPES.find((t) => t.id === form.type.value).lead;
-  form.note.value = doc?.note || '';
+  form.member.value = v?.member || filterMember || '';
+  form.type.value = v?.type || 'titre_sejour';
+  form.custom.value = v?.custom || '';
+  form.expiry.value = v?.expiry || '';
+  form.lead.value = v?.lead ?? DOC_TYPES.find((t) => t.id === form.type.value).lead;
+  form.note.value = v?.note || '';
   syncCustom();
   dlg.showModal();
 }
@@ -229,6 +235,73 @@ $('#btn-delete').addEventListener('click', () => {
 
 $('#btn-add').addEventListener('click', () => openForm());
 $('#btn-add-empty').addEventListener('click', () => openForm());
+
+/* ---------- Scan d'un document (voir scan.js) ---------- */
+
+const norm = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const titleCase = (s) => s.toLowerCase().replace(/(^|[\s-])\p{L}/gu, (m) => m.toUpperCase());
+
+// Retrouve le membre de la famille d'après le nom lu sur le document.
+function guessMember(r) {
+  const first = (r.given || '').split(' ')[0];
+  const candidates = [first, r.given, `${r.given} ${r.surname}`, `${first} ${r.surname}`, r.surname].filter(Boolean);
+  for (const m of members()) {
+    if (candidates.some((c) => norm(c) === norm(m))) return m;
+  }
+  return titleCase(first || r.surname || '');
+}
+
+const dlgScan = $('#dlg-scan');
+function scanStatus(text, pct) {
+  $('#scan-status').textContent = text;
+  const bar = $('#scan-bar');
+  bar.hidden = pct == null;
+  if (pct != null) bar.value = pct;
+}
+
+$('#btn-scan').addEventListener('click', () => $('#file-scan').click());
+$('#file-scan').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  scanStatus('Préparation…', null);
+  dlgScan.showModal();
+  let r = null;
+  try {
+    r = await Scanner.scan(file, (m) => {
+      if (m.phase === 'load') {
+        const first = m.status && /load|initializ/i.test(m.status);
+        if (first) scanStatus('Chargement du moteur de lecture… (≈ 7 Mo la première fois)', m.progress != null ? m.progress : null);
+      } else {
+        scanStatus(`Lecture du document… (essai ${m.attempt}/${m.total})`, (m.attempt - 1) / m.total);
+      }
+    });
+  } catch (err) {
+    dlgScan.close();
+    alert("Impossible de charger le moteur de lecture. Vérifiez la connexion pour le premier scan, puis réessayez.");
+    return;
+  }
+  dlgScan.close();
+
+  if (!r) {
+    openForm(null, null, {
+      kind: 'warn',
+      html: "😕 <strong>Lecture impossible.</strong> Seuls les documents avec une bande de 2-3 lignes <code>&lt;&lt;&lt;</code> (passeport, titre de séjour, nouvelle CNI) sont lus. Astuce : photo à plat, bien éclairée, sans reflet, bande MRZ nette. Vous pouvez aussi remplir à la main.",
+    });
+    return;
+  }
+  const type = MRZ.docType(r);
+  const prefill = {
+    member: guessMember(r),
+    type,
+    expiry: r.expiry || '',
+    lead: DOC_TYPES.find((t) => t.id === type).lead,
+  };
+  const who = esc(titleCase(`${r.given} ${r.surname}`.trim()));
+  openForm(null, prefill, r.expiryValid
+    ? { kind: 'ok', html: `✅ <strong>Document lu</strong>${who ? ` : ${who}` : ''}. Date vérifiée par le code de contrôle. Vérifiez le membre et le type, puis enregistrez.` }
+    : { kind: 'warn', html: `⚠️ <strong>Lecture incertaine</strong>${who ? ` (${who})` : ''} : <strong>vérifiez bien la date</strong> avec le document.` });
+});
 $('#list').addEventListener('click', (e) => {
   const card = e.target.closest('.doc');
   if (card) openForm(docs.find((d) => d.id === card.dataset.id));

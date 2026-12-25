@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <header class="hero">
@@ -32,7 +32,9 @@
 
   <div class="actionbar">
     <button id="btn-install" class="btn install" hidden>⬇︎ Installer l'app</button>
-    <button id="btn-add" class="btn primary">+ Ajouter un document</button>
+    <button id="btn-scan" class="btn scan">📷 Scanner</button>
+    <button id="btn-add" class="btn primary">+ Ajouter</button>
+    <input type="file" id="file-scan" accept="image/*" hidden>
   </div>
 
   <div id="ios-tip" class="ios-tip" hidden>
@@ -88,6 +90,7 @@
   <dialog id="dlg">
     <form id="form" method="dialog">
       <h2 id="dlg-title">Ajouter un document</h2>
+      <div id="scan-notice" class="scan-notice" hidden></div>
       <input type="hidden" name="id">
       <label>Membre de la famille
         <input name="member" list="members" required placeholder="Ex. Papa, Yasmine…" autocomplete="off">
@@ -118,6 +121,16 @@
     </form>
   </dialog>
 
-  <script src="app.js?v=3"></script>
+  <dialog id="dlg-scan" class="dlg-scan">
+    <div class="scan-box">
+      <div class="spinner" aria-hidden="true"></div>
+      <p id="scan-status">Préparation…</p>
+      <progress id="scan-bar" max="1" value="0" hidden></progress>
+      <p class="hint">🔒 La photo est lue sur ce téléphone, elle n'est ni envoyée ni enregistrée.</p>
+    </div>
+  </dialog>
+
+  <script src="scan.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

@@ -1,12 +1,13 @@
 // Service worker : fonctionnement hors ligne.
 // Stratégie « réseau d'abord » : toujours la dernière version si connecté,
 // la copie en cache sinon.
-const CACHE = 'awraqi-v3';
+const CACHE = 'awraqi-v4';
 const SHELL = [
   './',
   './index.html',
-  './style.css?v=3',
-  './app.js?v=3',
+  './style.css?v=4',
+  './scan.js?v=4',
+  './app.js?v=4',
   './manifest.webmanifest',
   './icons/favicon.svg',
   './icons/icon-192.png',
