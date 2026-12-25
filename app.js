@@ -259,11 +259,18 @@ function scanStatus(text, pct) {
   if (pct != null) bar.value = pct;
 }
 
-$('#btn-scan').addEventListener('click', () => $('#file-scan').click());
-$('#file-scan').addEventListener('change', async (e) => {
+const dlgSource = $('#dlg-source');
+$('#btn-scan').addEventListener('click', () => dlgSource.showModal());
+$('#btn-src-cancel').addEventListener('click', () => dlgSource.close());
+$('#btn-src-camera').addEventListener('click', () => { dlgSource.close(); $('#file-camera').click(); });
+$('#btn-src-gallery').addEventListener('click', () => { dlgSource.close(); $('#file-scan').click(); });
+['#file-scan', '#file-camera'].forEach((sel) => $(sel).addEventListener('change', (e) => {
   const file = e.target.files[0];
   e.target.value = '';
-  if (!file) return;
+  if (file) scanFile(file);
+}));
+
+async function scanFile(file) {
   scanStatus('Préparation…', null);
   dlgScan.showModal();
   let r = null;
@@ -301,7 +308,8 @@ $('#file-scan').addEventListener('change', async (e) => {
   openForm(null, prefill, r.expiryValid
     ? { kind: 'ok', html: `✅ <strong>Document lu</strong>${who ? ` : ${who}` : ''}. Date vérifiée par le code de contrôle. Vérifiez le membre et le type, puis enregistrez.` }
     : { kind: 'warn', html: `⚠️ <strong>Lecture incertaine</strong>${who ? ` (${who})` : ''} : <strong>vérifiez bien la date</strong> avec le document.` });
-});
+}
+
 $('#list').addEventListener('click', (e) => {
   const card = e.target.closest('.doc');
   if (card) openForm(docs.find((d) => d.id === card.dataset.id));

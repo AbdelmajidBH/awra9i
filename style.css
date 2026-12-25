@@ -205,3 +205,5 @@ a.btn { text-decoration: none; }
   animation: spin .9s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+.scan-box h2 { margin: 0; font-size: 1.15rem; }
+.btn.wide { width: 100%; }
